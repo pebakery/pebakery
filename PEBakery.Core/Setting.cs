@@ -792,15 +792,15 @@ namespace PEBakery.Core
                 // Parse MonospacedFont
                 FontFamily monoFontFamily = Interface.MonospacedFont.FontFamily;
                 FontWeight monoFontWeight = Interface.MonospacedFont.FontWeight;
+                if (ifaceDict[nameof(Interface.MonospacedFontWeight)] is string monoFontWeightStr)
+                    monoFontWeight = FontHelper.ParseFontWeight(monoFontWeightStr);
                 if (ifaceDict[nameof(Interface.MonospacedFontFamily)] is string monoFontFamilyStr)
                 {
-                    // If `monoFontFamilyStr` font does not exist on this system, fallback to system default monospaced font.
-                    if (FontHelper.IsFontInstalled(monoFontFamilyStr) == false)
+                    // If `monoFontFamilyStr` font does not exist or cannot be loaded on this system, fallback to system default monospaced font.
+                    if (FontHelper.IsFontUsable(monoFontFamilyStr, monoFontWeight) == false)
                         monoFontFamilyStr = FontHelper.DefaultMonospacedFontName();
                     monoFontFamily = new FontFamily(monoFontFamilyStr);
                 }
-                if (ifaceDict[nameof(Interface.MonospacedFontWeight)] is string monoFontWeightStr)
-                    monoFontWeight = FontHelper.ParseFontWeight(monoFontWeightStr);
                 int monoFontSize = SettingDictParser.ParseInteger(ifaceDict, InterfaceSetting.SectionName, nameof(Interface.MonospacedFontSize), Interface.MonospacedFont.PointSize, 1, null);
                 Interface.MonospacedFont = new FontHelper.FontInfo(monoFontFamily, monoFontWeight, monoFontSize);
 

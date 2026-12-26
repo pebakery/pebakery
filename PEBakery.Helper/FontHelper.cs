@@ -258,23 +258,47 @@ namespace PEBakery.Helper
         }
         #endregion
 
+        #region IsFontUsable
+        /// <summary>
+        /// Can WPF actually draw text with the given font?
+        /// </summary>
+        /// <remarks>
+        /// Windows can list a font whose file is missing, inaccessible or corrupted (e.g. a stale path left by a Microsoft Store app update).
+        /// WPF throws while measuring text with such a font, which crashes the app if it happens in a layout pass.
+        /// WPF silently substitutes unknown font names, so use <see cref="IsFontUsable"/> to also check that the font is installed.
+        /// </remarks>
+        public static bool CanRenderFont(FontFamily fontFamily, FontWeight fontWeight)
+        {
+            try
+            {
+                Typeface typeface = new Typeface(fontFamily, FontStyles.Normal, fontWeight, FontStretches.Normal);
+                FormattedText text = new FormattedText("PEBakery 0123", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    typeface, 12, Brushes.Black, 1.0);
+                // FormattedText is lazy. Reading its width makes WPF load the font file and measure the glyphs.
+                return 0 < text.Width;
+            }
+            catch (Exception)
+            {
+                // The exception type depends on why DirectWrite failed (FileNotFoundException, UnauthorizedAccessException, FileFormatException, ...).
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Is the given font installed on system, and can WPF actually draw text with it?
+        /// </summary>
+        /// <param name="fontName">Culture-neutral (English) fontname</param>
+        /// <param name="fontWeight">Font weight to test, as each weight can be a separate font file</param>
+        public static bool IsFontUsable(string fontName, FontWeight fontWeight)
+        {
+            return IsFontInstalled(fontName) && CanRenderFont(new FontFamily(fontName), fontWeight);
+        }
+        #endregion
+
         #region DefaultMonospaceFont
         public static string DefaultMonospacedFontName()
         {
-            // The monospace font is bundled with Windows Terminal. Glyph width is the modest.
-            // https://docs.microsoft.com/en-us/windows/terminal/cascadia-code
-            // https://github.com/microsoft/cascadia-code
-            const string cascadiaMono = "Cascadia Mono";
-            // The monospace font supports both English and Korean, and glyphs are the slimmest.
-            const string d2coding = "d2coding";
-            // The monospace font that is pre-installed even on Windows 7. Glyph width is the thickest.
-            const string consolas = "Consolas";
-
-            if (IsFontInstalled(cascadiaMono))
-                return cascadiaMono;
-            if (IsFontInstalled(d2coding))
-                return d2coding;
-            return consolas;
+            return DefaultMonospacedFontInfo().FontFamily.Source;
         }
 
         public static FontInfo DefaultMonospacedFontInfo()
@@ -288,9 +312,9 @@ namespace PEBakery.Helper
             // The monospace font that is pre-installed even on Windows 7. Glyph width is the thickest.
             const string consolas = "Consolas";
 
-            if (IsFontInstalled(cascadiaMono))
+            if (IsFontUsable(cascadiaMono, FontWeights.Regular))
                 return new FontInfo(new FontFamily(cascadiaMono), FontWeights.Regular, 11);
-            if (IsFontInstalled(d2coding))
+            if (IsFontUsable(d2coding, FontWeights.Regular))
                 return new FontInfo(new FontFamily(d2coding), FontWeights.Regular, 12);
             return new FontInfo(new FontFamily(consolas), FontWeights.Regular, 11);
         }

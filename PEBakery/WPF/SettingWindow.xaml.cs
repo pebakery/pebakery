@@ -284,7 +284,17 @@ namespace PEBakery.WPF
             _m.CanExecuteCommand = false;
             try
             {
-                _m.InterfaceMonospacedFont = FontHelper.ChooseFontDialog(_m.Setting.Interface.MonospacedFont, this, monospaced: true);
+                FontHelper.FontInfo newFont = FontHelper.ChooseFontDialog(_m.Setting.Interface.MonospacedFont, this, monospaced: true);
+
+                // Windows can list a font which WPF cannot load. Previewing such a font would crash PEBakery, so keep the current one.
+                if (!FontHelper.CanRenderFont(newFont.FontFamily, newFont.FontWeight))
+                {
+                    MessageBox.Show(this, $"Font [{newFont.FontFamily.Source}] cannot be loaded.\r\nIts font file may be missing or corrupted.\r\n\r\nPlease choose another font.",
+                        "Font Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                _m.InterfaceMonospacedFont = newFont;
             }
             finally
             {

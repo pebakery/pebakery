@@ -25,6 +25,9 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
 
 namespace PEBakery.Helper.Tests
 {
@@ -58,10 +61,47 @@ namespace PEBakery.Helper.Tests
         }
 
         [TestMethod]
+        public void IsFontUsable()
+        {
+            Assert.IsTrue(FontHelper.IsFontUsable("Segoe UI", FontWeights.Regular));
+            Assert.IsTrue(FontHelper.IsFontUsable("Consolas", FontWeights.Regular));
+            Assert.IsTrue(FontHelper.IsFontUsable("Consolas", FontWeights.Bold));
+
+            // WPF silently substitutes unknown fonts, so this must be rejected by the installed check.
+            Assert.IsFalse(FontHelper.IsFontUsable("NeverExistFont" + Guid.NewGuid().ToString("N"), FontWeights.Regular));
+        }
+
+        [TestMethod]
+        public void CanRenderFontMissingFile()
+        {
+            // Let WPF discover a private copy of a font, then delete its file before the font is used.
+            string srcFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "consola.ttf");
+            string tempDir = Path.Combine(Path.GetTempPath(), "PEBakery_Font_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string tempFont = Path.Combine(tempDir, "consola.ttf");
+                File.Copy(srcFont, tempFont);
+                File.SetAttributes(tempFont, FileAttributes.Normal);
+
+                FontFamily family = new FontFamily(new Uri(tempDir + Path.DirectorySeparatorChar), "./#Consolas");
+                Assert.IsTrue(family.FamilyNames.Values.Contains("Consolas"));
+
+                File.Delete(tempFont);
+                Assert.IsFalse(FontHelper.CanRenderFont(family, FontWeights.Regular));
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+
+        [TestMethod]
         public void DefaultMonospacedFontName()
         {
             string fontName = FontHelper.DefaultMonospacedFontName();
             Console.WriteLine($"Default monospaced font: {fontName}");
+            Assert.IsTrue(FontHelper.IsFontUsable(fontName, FontWeights.Regular));
         }
 
         [TestMethod]
