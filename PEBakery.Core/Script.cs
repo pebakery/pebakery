@@ -71,23 +71,23 @@ namespace PEBakery.Core
         #endregion
 
         #region Fields
+        // Do not mark [Key] fields readonly: MessagePack v4 silently skips them on deserialization (MsgPack007).
         [IgnoreMember]
         private bool _fullyParsed;
         [Key(0)]
-        private readonly ScriptType _type;
+        private ScriptType _type;
         [Key(1)]
-        private readonly string _realPath = string.Empty;
+        private string _realPath = string.Empty;
         [IgnoreMember]
         private string _treePath = string.Empty;
         [Key(2)]
-        private readonly bool _isMainScript;
+        private bool _isMainScript;
         [Key(3)]
-        private readonly bool _ignoreMain;
+        private bool _ignoreMain;
         [Key(4)]
-        [MessagePackFormatter(typeof(ScriptStringDictionaryFormatter<ScriptSection>))]
         private Dictionary<string, ScriptSection> _sections = new Dictionary<string, ScriptSection>(StringComparer.OrdinalIgnoreCase);
         [Key(5)]
-        private readonly List<string> _interfaceList = new List<string>();
+        private List<string> _interfaceList = new List<string>();
         [IgnoreMember]
         private Project? _project;
         [IgnoreMember]

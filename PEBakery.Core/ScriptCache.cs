@@ -26,8 +26,6 @@
 */
 
 using MessagePack;
-using MessagePack.Formatters;
-using MessagePack.Resolvers;
 using PEBakery.Helper;
 using SQLite;
 using System;
@@ -71,17 +69,7 @@ namespace PEBakery.Core
             CreateTable<CacheModel.CacheRevision>();
             CreateTable<CacheModel.ScriptCache>();
 
-            // Prepare MessagePack resolvers
-            IFormatterResolver[] resolvers = new IFormatterResolver[]
-            {
-                DynamicObjectResolverAllowPrivate.Instance,
-                // StandardResolver.Instance,
-                BuiltinResolver.Instance,
-                DynamicEnumResolver.Instance,
-                DynamicGenericResolver.Instance,
-            };
-            IFormatterResolver compositeResolver = CompositeResolver.Create(resolvers);
-            _msgPackOpts = MessagePackSerializerOptions.Standard.WithResolver(compositeResolver);
+            _msgPackOpts = MessagePackSerializerOptions.Default;
         }
         #endregion
 
@@ -241,7 +229,7 @@ namespace PEBakery.Core
                     }
                 }
             }
-            catch (MessagePackSerializationException e)
+            catch (Exception e)
             {
                 Global.Logger.SystemWrite(new LogInfo(LogState.Error, e));
             }
@@ -285,8 +273,8 @@ namespace PEBakery.Core
                     if (sc == null)
                         isCacheValid = false;
                 }
-                catch (MessagePackSerializationException)
-                { // Exception from MessagePackSerializer.Deserialize
+                catch (Exception)
+                { // MessagePack v4 does not wrap exceptions from formatters or constructors
                   // Cache is inconsistent, turn off script cache.
                   // Ex) `Script` class moved to different assembly
                     sc = null;
@@ -468,34 +456,6 @@ namespace PEBakery.Core
             }
         }
         #endregion
-    }
-    #endregion
-
-    #region MessagePack - Formatter
-    public class ScriptStringDictionaryFormatter<TValue>
-       : DictionaryFormatterBase<string, TValue, Dictionary<string, TValue>, Dictionary<string, TValue>.Enumerator, Dictionary<string, TValue>>
-    {
-        public static ScriptStringDictionaryFormatter<TValue> Instance => new ScriptStringDictionaryFormatter<TValue>();
-
-        protected override void Add(Dictionary<string, TValue> collection, int index, string key, TValue value, MessagePackSerializerOptions options)
-        {
-            collection.Add(key, value);
-        }
-
-        protected override Dictionary<string, TValue> Complete(Dictionary<string, TValue> intermediateCollection)
-        {
-            return intermediateCollection;
-        }
-
-        protected override Dictionary<string, TValue> Create(int count, MessagePackSerializerOptions options)
-        {
-            return new Dictionary<string, TValue>(count, StringComparer.OrdinalIgnoreCase);
-        }
-
-        protected override Dictionary<string, TValue>.Enumerator GetSourceEnumerator(Dictionary<string, TValue> source)
-        {
-            return source.GetEnumerator();
-        }
     }
     #endregion
 }
