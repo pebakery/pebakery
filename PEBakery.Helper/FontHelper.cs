@@ -24,6 +24,8 @@
 */
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -134,7 +136,38 @@ namespace PEBakery.Helper
         }
         #endregion
 
+        #region class FontError
+        /// <summary>
+        /// Describes why a font cannot be used.
+        /// </summary>
+        public class FontError
+        {
+            public string FontName { get; }
+            /// <summary>
+            /// Path of the font file Windows points to. Null if it is unknown.
+            /// </summary>
+            public string? FontPath { get; }
+            public string Reason { get; }
+
+            public FontError(string fontName, string? fontPath, string reason)
+            {
+                FontName = fontName;
+                FontPath = fontPath;
+                Reason = reason;
+            }
+
+            public override string ToString()
+            {
+                return $"The font [{FontName}] could not be loaded: {Reason} (Font file: {FontPath ?? "Unknown"})";
+            }
+        }
+        #endregion
+
         #region ChooseFontDialog
+        /// <summary>
+        /// Let the user choose a font.
+        /// </summary>
+        /// <returns>A new instance of the chosen font, or the given <paramref name="font"/> instance if the user canceled.</returns>
         public static FontInfo ChooseFontDialog(FontInfo font, Window window, bool useStyle = false, bool monospaced = false)
         {
             NativeMethods.LOGFONT logFont = new NativeMethods.LOGFONT
@@ -163,10 +196,12 @@ namespace PEBakery.Helper
                 chosenFont.Flags |= NativeMethods.ChooseFontFlags.CF_EFFECTS;
             chosenFont.lStructSize = Marshal.SizeOf(chosenFont);
 
-            NativeMethods.ChooseFont(ref chosenFont);
-            Marshal.PtrToStructure(pLogFont, logFont);
             try
             {
+                if (!NativeMethods.ChooseFont(ref chosenFont))
+                    return font;
+
+                Marshal.PtrToStructure(pLogFont, logFont);
                 FontFamily fontFamily = new FontFamily(logFont.lfFaceName);
                 FontWeight fontWeight = ConvertToWpfFontWeight(logFont.lfWeight);
                 int fontSize = -(int)Math.Round(logFont.lfHeight * 72 / 96f); // Point - 72DPI, Device Independent Pixel - 96DPI
@@ -265,22 +300,50 @@ namespace PEBakery.Helper
         /// <remarks>
         /// Windows can list a font whose file is missing, inaccessible or corrupted (e.g. a stale path left by a Microsoft Store app update).
         /// WPF throws while measuring text with such a font, which crashes the app if it happens in a layout pass.
-        /// WPF silently substitutes unknown font names, so use <see cref="IsFontUsable"/> to also check that the font is installed.
+        /// WPF silently substitutes unknown font names, so use <see cref="IsFontUsable(string, FontWeight)"/> to also check that the font is installed.
         /// </remarks>
         public static bool CanRenderFont(FontFamily fontFamily, FontWeight fontWeight)
         {
+            return CanRenderFont(fontFamily, fontWeight, out _);
+        }
+
+        /// <inheritdoc cref="CanRenderFont(FontFamily, FontWeight)"/>
+        /// <param name="error">Reason of the failure. Null if the font is usable.</param>
+        public static bool CanRenderFont(FontFamily fontFamily, FontWeight fontWeight, [NotNullWhen(false)] out FontError? error)
+        {
+            error = null;
+            Typeface typeface = new Typeface(fontFamily, FontStyles.Normal, fontWeight, FontStretches.Normal);
             try
             {
-                Typeface typeface = new Typeface(fontFamily, FontStyles.Normal, fontWeight, FontStretches.Normal);
                 FormattedText text = new FormattedText("PEBakery 0123", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     typeface, 12, Brushes.Black, 1.0);
                 // FormattedText is lazy. Reading its width makes WPF load the font file and measure the glyphs.
-                return 0 < text.Width;
+                if (0 < text.Width)
+                    return true;
+                error = new FontError(fontFamily.Source, GetFontPath(typeface), "Text has no width.");
+            }
+            catch (Exception e)
+            {
+                // The exception type depends on why DirectWrite failed (FileNotFoundException, UnauthorizedAccessException, FileFormatException, ...).
+                error = new FontError(fontFamily.Source, GetFontPath(typeface), $"{e.GetType().Name}: {e.Message}");
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Get the path of the font file Windows points to. The file may not exist.
+        /// </summary>
+        /// <returns>Null if WPF cannot determine the path.</returns>
+        private static string? GetFontPath(Typeface typeface)
+        {
+            try
+            {
+                return typeface.TryGetGlyphTypeface(out GlyphTypeface glyphTypeface) ? glyphTypeface.FontUri.LocalPath : null;
             }
             catch (Exception)
             {
-                // The exception type depends on why DirectWrite failed (FileNotFoundException, UnauthorizedAccessException, FileFormatException, ...).
-                return false;
+                // A broken font can also throw here, depending on how early DirectWrite fails.
+                return null;
             }
         }
 
@@ -291,7 +354,19 @@ namespace PEBakery.Helper
         /// <param name="fontWeight">Font weight to test, as each weight can be a separate font file</param>
         public static bool IsFontUsable(string fontName, FontWeight fontWeight)
         {
-            return IsFontInstalled(fontName) && CanRenderFont(new FontFamily(fontName), fontWeight);
+            return IsFontUsable(fontName, fontWeight, out _);
+        }
+
+        /// <inheritdoc cref="IsFontUsable(string, FontWeight)"/>
+        /// <param name="error">Reason of the failure. Null if the font is usable.</param>
+        public static bool IsFontUsable(string fontName, FontWeight fontWeight, [NotNullWhen(false)] out FontError? error)
+        {
+            if (!IsFontInstalled(fontName))
+            {
+                error = new FontError(fontName, null, "The font is not installed.");
+                return false;
+            }
+            return CanRenderFont(new FontFamily(fontName), fontWeight, out error);
         }
         #endregion
 
@@ -301,7 +376,8 @@ namespace PEBakery.Helper
             return DefaultMonospacedFontInfo().FontFamily.Source;
         }
 
-        public static FontInfo DefaultMonospacedFontInfo()
+        /// <param name="errors">If not null, installed fonts which were skipped because they are broken are added here.</param>
+        public static FontInfo DefaultMonospacedFontInfo(ICollection<FontError>? errors = null)
         {
             // The monospace font is bundled with Windows Terminal. Glyph width is the modest.
             // https://docs.microsoft.com/en-us/windows/terminal/cascadia-code
@@ -312,10 +388,18 @@ namespace PEBakery.Helper
             // The monospace font that is pre-installed even on Windows 7. Glyph width is the thickest.
             const string consolas = "Consolas";
 
-            if (IsFontUsable(cascadiaMono, FontWeights.Regular))
-                return new FontInfo(new FontFamily(cascadiaMono), FontWeights.Regular, 11);
-            if (IsFontUsable(d2coding, FontWeights.Regular))
-                return new FontInfo(new FontFamily(d2coding), FontWeights.Regular, 12);
+            (string Name, int Size)[] candidates = [(cascadiaMono, 11), (d2coding, 12)];
+            foreach ((string name, int size) in candidates)
+            {
+                // These fonts are optional, so a font not being installed is not an error.
+                if (!IsFontInstalled(name))
+                    continue;
+
+                FontFamily family = new FontFamily(name);
+                if (CanRenderFont(family, FontWeights.Regular, out FontError? error))
+                    return new FontInfo(family, FontWeights.Regular, size);
+                errors?.Add(error);
+            }
             return new FontInfo(new FontFamily(consolas), FontWeights.Regular, 11);
         }
         #endregion

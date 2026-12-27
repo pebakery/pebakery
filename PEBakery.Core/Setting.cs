@@ -590,6 +590,15 @@ namespace PEBakery.Core
         #region Fields and Properties
         private readonly string _settingFile;
 
+        /// <summary>
+        /// Font name from the setting file which is not usable right now. Null if no fallback is in use.
+        /// </summary>
+        private string? _unusableMonospacedFontName;
+        /// <summary>
+        /// Font used in place of <see cref="_unusableMonospacedFontName"/>.
+        /// </summary>
+        private FontHelper.FontInfo? _fallbackMonospacedFont;
+
         public ProjectSetting Project { get; }
         public GeneralSetting General { get; }
         public InterfaceSetting Interface { get; }
@@ -597,6 +606,11 @@ namespace PEBakery.Core
         public ScriptSetting Script { get; }
         public LogSetting Log { get; }
         public LogViewerSetting LogViewer { get; }
+
+        /// <summary>
+        /// Problems found while reading the setting file, to be written to the system log.
+        /// </summary>
+        public List<LogInfo> ReadLogs { get; } = [];
         #endregion
 
         #region Constructor
@@ -672,9 +686,15 @@ namespace PEBakery.Core
         {
             // Use default value if key/value does not exist or malformed.
             SetToDefault();
+            ReadLogs.Clear();
+            _unusableMonospacedFontName = null;
+            _fallbackMonospacedFont = null;
 
             if (!File.Exists(_settingFile))
+            {
+                ResolveMonospacedFontFamily(null, Interface.MonospacedFontWeight);
                 return;
+            }
 
             IniKey[] keys =
             [
@@ -790,19 +810,14 @@ namespace PEBakery.Core
             if (keyDict.TryGetValue(InterfaceSetting.SectionName, out Dictionary<string, string?>? ifaceDict) && ifaceDict is not null)
             {
                 // Parse MonospacedFont
-                FontFamily monoFontFamily = Interface.MonospacedFont.FontFamily;
                 FontWeight monoFontWeight = Interface.MonospacedFont.FontWeight;
                 if (ifaceDict[nameof(Interface.MonospacedFontWeight)] is string monoFontWeightStr)
                     monoFontWeight = FontHelper.ParseFontWeight(monoFontWeightStr);
-                if (ifaceDict[nameof(Interface.MonospacedFontFamily)] is string monoFontFamilyStr)
-                {
-                    // If `monoFontFamilyStr` font does not exist or cannot be loaded on this system, fallback to system default monospaced font.
-                    if (FontHelper.IsFontUsable(monoFontFamilyStr, monoFontWeight) == false)
-                        monoFontFamilyStr = FontHelper.DefaultMonospacedFontName();
-                    monoFontFamily = new FontFamily(monoFontFamilyStr);
-                }
+                FontFamily monoFontFamily = ResolveMonospacedFontFamily(ifaceDict[nameof(Interface.MonospacedFontFamily)], monoFontWeight);
                 int monoFontSize = SettingDictParser.ParseInteger(ifaceDict, InterfaceSetting.SectionName, nameof(Interface.MonospacedFontSize), Interface.MonospacedFont.PointSize, 1, null);
                 Interface.MonospacedFont = new FontHelper.FontInfo(monoFontFamily, monoFontWeight, monoFontSize);
+                if (_unusableMonospacedFontName != null)
+                    _fallbackMonospacedFont = Interface.MonospacedFont;
 
                 Interface.UseCustomTitle = SettingDictParser.ParseBoolean(ifaceDict, InterfaceSetting.SectionName, nameof(Interface.UseCustomTitle), Interface.UseCustomTitle);
                 Interface.CustomTitle = SettingDictParser.ParseString(ifaceDict, nameof(Interface.CustomTitle), Interface.CustomTitle);
@@ -892,6 +907,47 @@ namespace PEBakery.Core
             }
         }
 
+        /// <summary>
+        /// Return the font of the setting file if it is usable, or fallback to the system default monospaced font.
+        /// Every font which had to be skipped is recorded in <see cref="ReadLogs"/>.
+        /// </summary>
+        /// <param name="savedFontName">Font name from the setting file. Null if there is none.</param>
+        private FontFamily ResolveMonospacedFontFamily(string? savedFontName, FontWeight fontWeight)
+        {
+            FontHelper.FontError? savedFontError = null;
+            if (!string.IsNullOrWhiteSpace(savedFontName) && FontHelper.IsFontUsable(savedFontName, fontWeight, out savedFontError))
+                return new FontFamily(savedFontName);
+
+            List<FontHelper.FontError> defaultFontErrors = [];
+            FontFamily fallback = FontHelper.DefaultMonospacedFontInfo(defaultFontErrors).FontFamily;
+
+            if (savedFontError != null)
+            {
+                _unusableMonospacedFontName = savedFontName;
+                ReadLogs.Add(new LogInfo(LogState.Warning, $"The configured monospaced font [{savedFontName}] is not usable, falling back to [{fallback.Source}] for this session. {savedFontError}"));
+            }
+            foreach (FontHelper.FontError error in defaultFontErrors)
+            {
+                // Do not report the same font twice
+                if (!error.FontName.Equals(savedFontError?.FontName, StringComparison.OrdinalIgnoreCase))
+                    ReadLogs.Add(new LogInfo(LogState.Warning, $"The Default monospaced font [{error.FontName}] is not usable, falling back to [{fallback.Source}]. {error}"));
+            }
+            return fallback;
+        }
+
+        /// <summary>
+        /// Return the font name to write to the setting file.
+        /// While a fallback is in use, this is the font the user originally set, as it may become usable again
+        /// (e.g. temporary font issue, or PEBakery being run from a drive that moves between machines).
+        /// </summary>
+        private string GetMonospacedFontNameToSave()
+        {
+            // Compare by reference: if the user explicitly chose a font (even the same one as the fallback), it is a new instance.
+            if (_unusableMonospacedFontName != null && ReferenceEquals(Interface.MonospacedFont, _fallbackMonospacedFont))
+                return _unusableMonospacedFontName;
+            return Interface.MonospacedFont.FontFamily.Source;
+        }
+
         public void WriteToFile()
         {
             static string WriteColor(Color c) => $"{c.R}, {c.G}, {c.B}";
@@ -914,7 +970,7 @@ namespace PEBakery.Core
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.CustomTitle), Interface.CustomTitle), // String
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.UseCustomEditor), Interface.UseCustomEditor.ToString()), // Boolean
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.CustomEditorPath), Interface.CustomEditorPath), // String
-                new IniKey(InterfaceSetting.SectionName, nameof(Interface.MonospacedFontFamily), Interface.MonospacedFont.FontFamily.Source),
+                new IniKey(InterfaceSetting.SectionName, nameof(Interface.MonospacedFontFamily), GetMonospacedFontNameToSave()),
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.MonospacedFontWeight), Interface.MonospacedFont.FontWeight.ToString()),
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.MonospacedFontSize), Interface.MonospacedFont.PointSize.ToString()),
                 new IniKey(InterfaceSetting.SectionName, nameof(Interface.ScaleFactor), Interface.ScaleFactor.ToString(CultureInfo.InvariantCulture)), // Integer

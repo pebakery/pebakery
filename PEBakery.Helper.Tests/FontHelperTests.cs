@@ -88,7 +88,9 @@ namespace PEBakery.Helper.Tests
                 Assert.IsTrue(family.FamilyNames.Values.Contains("Consolas"));
 
                 File.Delete(tempFont);
-                Assert.IsFalse(FontHelper.CanRenderFont(family, FontWeights.Regular));
+                Assert.IsFalse(FontHelper.CanRenderFont(family, FontWeights.Regular, out FontHelper.FontError? error));
+                Console.WriteLine(error);
+                Assert.IsTrue(error.Reason.Contains(nameof(FileNotFoundException)));
             }
             finally
             {

@@ -246,6 +246,7 @@ namespace PEBakery.Core
             string settingFile = Path.Combine(BaseDir, "PEBakery.ini");
             Setting = new Setting(settingFile);
             Setting.ApplySetting();
+            Logger.SystemWrite(Setting.ReadLogs);
 
             // Custom Title
             if (Setting.Interface.UseCustomTitle && MainViewModel != null)
