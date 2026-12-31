@@ -3348,6 +3348,30 @@ namespace PEBakery.WPF
             }
         }
 
+        /// <summary>
+        /// Ask the user if the listed files should be overwritten.
+        /// Multiple files are listed in a scrollable dialog, so the prompt never outgrows the screen.
+        /// </summary>
+        /// <returns>True if there is nothing to overwrite, or the user agreed to proceed.</returns>
+        private bool ConfirmOverwrite(string[] files)
+        {
+            const string title = "Confirm Overwrite";
+            const string question = "Would you like to proceed?";
+
+            if (files.Length == 0)
+                return true;
+
+            if (files.Length == 1)
+            {
+                MessageBoxResult result = MessageBox.Show(_window, $"The file [{files[0]}] will be overwritten.\r\n\r\n{question}",
+                    title, MessageBoxButton.YesNo, MessageBoxImage.Exclamation);
+                return result == MessageBoxResult.Yes;
+            }
+
+            return TextViewDialog.ShowYesNo(_window, title, $"{files.Length} files will be overwritten. {question}",
+                string.Join("\r\n", files), PackIconMaterialKind.Alert);
+        }
+
         private async void ExtractFolderCommand_Execute(object? parameter)
         {
             AttachFolderItem? folder = SelectedAttachedFolder;
@@ -3369,42 +3393,11 @@ namespace PEBakery.WPF
                 {
                     string destDir = dialog.SelectedPath;
 
-                    StringBuilder b = new StringBuilder();
-                    bool fileOverwrote = false;
-                    for (int i = 0; i < fileInfos.Length; i++)
-                    {
-                        EncodedFileInfo info = fileInfos[i];
-
-                        string destFile = Path.Combine(destDir, info.FileName);
-                        if (File.Exists(destFile))
-                        {
-                            fileOverwrote = true;
-
-                            b.Append(destFile);
-                            if (i + 1 < fileInfos.Length)
-                                b.Append(", ");
-                        }
-                    }
-
-                    bool proceedExtract = false;
-                    if (fileOverwrote)
-                    {
-                        MessageBoxResult owResult = MessageBox.Show(_window, $"The file [{b}] will be overwritten.\r\n\r\nWould you like to proceed?",
-                                                                    "Confirm Overwrite",
-                                                                    MessageBoxButton.YesNo,
-                                                                    MessageBoxImage.Information);
-
-                        if (owResult == MessageBoxResult.Yes)
-                            proceedExtract = true;
-                        else if (owResult != MessageBoxResult.No)
-                            throw new InternalException($"Internal Logic Error at {nameof(ExtractFolderCommand_Execute)}");
-                    }
-                    else
-                    {
-                        proceedExtract = true;
-                    }
-
-                    if (!proceedExtract)
+                    // Confirm overwrite
+                    string[] overwriteFilePaths = fileInfos
+                        .Select(fi => Path.Combine(destDir, fi.FileName))
+                        .Where(File.Exists).ToArray();
+                    if (!ConfirmOverwrite(overwriteFilePaths))
                         return;
 
                     List<string> successFiles = new List<string>();
@@ -3446,7 +3439,7 @@ namespace PEBakery.WPF
 
                     // Success Report
                     PackIconMaterialKind msgBoxIcon = PackIconMaterialKind.Information;
-                    b.Clear();
+                    StringBuilder b = new StringBuilder();
                     if (1 < successFiles.Count)
                     {
                         b.AppendLine($"{successFiles.Count} files were successfully extracted.");
@@ -3463,7 +3456,7 @@ namespace PEBakery.WPF
                     {
                         msgBoxIcon = PackIconMaterialKind.Alert;
                         b.AppendLine();
-                        b.AppendLine($"Unable to extract {successFiles.Count} files.");
+                        b.AppendLine($"Unable to extract {failureFiles.Count} files.");
                         foreach ((string fileName, Exception ex) in failureFiles)
                         {
                             Global.Logger.SystemWrite(new LogInfo(LogState.Error, ex));
@@ -3576,30 +3569,8 @@ namespace PEBakery.WPF
                     string[] overwriteFileNames = srcFiles
                         .Where(tup => EncodedFile.ContainsFile(Script, folder.FolderName, tup.Name))
                         .Select(tup => tup.Name).ToArray();
-                    if (1 <= overwriteFileNames.Length)
-                    {
-                        StringBuilder b = new StringBuilder(overwriteFileNames.Length + 3);
-                        if (overwriteFileNames.Length == 1)
-                        {
-                            b.AppendLine($"Attached file [{overwriteFileNames[0]}] will be overwritten.");
-                        }
-                        else
-                        {
-                            b.AppendLine($"[{overwriteFileNames.Length}] attached file will be overwritten.");
-                            foreach (string overwriteFileName in overwriteFileNames)
-                                b.AppendLine($"- {overwriteFileName}");
-                        }
-                        b.AppendLine();
-                        b.Append("Would you like to proceed?");
-
-                        MessageBoxResult result = MessageBox.Show(
-                            b.ToString(),
-                            "Confirm Overwrite",
-                            MessageBoxButton.YesNo,
-                            MessageBoxImage.Error);
-                        if (result == MessageBoxResult.No)
-                            return;
-                    }
+                    if (!ConfirmOverwrite(overwriteFileNames))
+                        return;
 
                     try
                     {
@@ -3795,6 +3766,13 @@ namespace PEBakery.WPF
 
                     string destDir = dialog.SelectedPath;
 
+                    // Confirm overwrite
+                    string[] overwriteFilePaths = SelectedAttachedFiles
+                        .Select(file => Path.Combine(destDir, file.Info.FileName))
+                        .Where(File.Exists).ToArray();
+                    if (!ConfirmOverwrite(overwriteFilePaths))
+                        return;
+
                     List<string> successFiles = new List<string>();
                     List<(string, Exception)> failureFiles = new List<(string, Exception)>();
                     AttachProgressValue = 0;
@@ -3856,7 +3834,7 @@ namespace PEBakery.WPF
                     {
                         msgBoxIcon = PackIconMaterialKind.Alert;
                         b.AppendLine();
-                        b.AppendLine($"Unable to extract {successFiles.Count} files.");
+                        b.AppendLine($"Unable to extract {failureFiles.Count} files.");
                         foreach ((string fileName, Exception ex) in failureFiles)
                         {
                             Global.Logger.SystemWrite(new LogInfo(LogState.Error, ex));

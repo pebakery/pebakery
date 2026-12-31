@@ -38,7 +38,7 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="30"/>
+            <RowDefinition Height="Auto" MinHeight="30"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="15"/>
             <RowDefinition Height="25"/>
@@ -53,6 +53,7 @@
         <TextBlock Grid.Row="0" Grid.Column="1"
                    x:Name="MessageTextBlock"
                    VerticalAlignment="Center"
+                   TextWrapping="Wrap"
                    Text="Sample Message"/>
         <ScrollViewer Grid.Row="1" Grid.Column="1"
                       Width="Auto" Height="Auto"
@@ -75,6 +76,17 @@
                     Click="OkButton_Click"
                     IsDefault="True"
                     Content="OK"/>
+            <Button Width="80"
+                    x:Name="YesButton"
+                    Click="YesButton_Click"
+                    Visibility="Collapsed"
+                    Content="_Yes"/>
+            <Button Width="80"
+                    Margin="10, 0, 0, 0"
+                    x:Name="NoButton"
+                    Click="NoButton_Click"
+                    Visibility="Collapsed"
+                    Content="_No"/>
         </StackPanel>
     </Grid>
 </Window>

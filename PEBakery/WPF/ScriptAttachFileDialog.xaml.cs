@@ -34,7 +34,7 @@ using System.Windows;
 namespace PEBakery.WPF
 {
     /// <summary>
-    /// ScriptAttachFileDialog.xaml에 대한 상호 작용 논리
+    /// Interaction logic for ScriptAttachFileDialog.xaml
     /// </summary>
     public partial class ScriptAttachFileDialog : Window
     {
@@ -133,7 +133,7 @@ namespace PEBakery.WPF
 
                 FileName = string.Empty;
                 FilePaths = dialog.FileNames;
-                FilePath = "Multiple File Selected";
+                FilePath = "Multiple Files Selected";
             }
         }
 

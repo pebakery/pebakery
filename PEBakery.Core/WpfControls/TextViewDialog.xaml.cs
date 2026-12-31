@@ -106,6 +106,30 @@ namespace PEBakery.WPF.Controls
 
         #region Methods
         /// <summary>
+        /// Displays a modal dialog with Yes/No buttons instead of the OK button.
+        /// </summary>
+        /// <returns>True only if the user chose Yes. Pressing Esc or closing the window counts as No.</returns>
+        public static bool ShowYesNo(Window owner, string title, string message, string viewText,
+            PackIconMaterialKind icon = PackIconMaterialKind.None)
+        {
+            TextViewDialog dialog = new TextViewDialog(owner, title, message, viewText, icon);
+            dialog.EnableYesNoButtons();
+            return dialog.ShowDialog() == true;
+        }
+
+        private void EnableYesNoButtons()
+        {
+            OkButton.IsDefault = false;
+            OkButton.Visibility = Visibility.Collapsed;
+
+            YesButton.IsDefault = true;
+            YesButton.Visibility = Visibility.Visible;
+
+            NoButton.IsCancel = true;
+            NoButton.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
         /// Displays a message box within a Dispatcher, that has a message, title bar caption, button, and icon; and that returns a result.
         /// </summary>
         public static void DispatcherShow(Window? owner, string title, string message, string viewText, PackIconMaterialKind icon = PackIconMaterialKind.None)
@@ -136,6 +160,16 @@ namespace PEBakery.WPF.Controls
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void YesButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = true;
+        }
+
+        private void NoButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
         }
         #endregion
     }
