@@ -48,6 +48,11 @@ namespace PEBakery.WPF
         private static int _refCount = 0;
         private readonly LogViewModel _m = new LogViewModel();
 
+        /// <summary>
+        /// The main tab that was selected when the log window was last closed. Kept until PEBakery exits.
+        /// </summary>
+        public static int LastTabIndex { get; private set; } = 0;
+
         public LogWindow(int selectedTabIndex = 0)
         {
             Acquire();
@@ -196,6 +201,9 @@ namespace PEBakery.WPF
             _m.Logger.ScriptUpdated -= ScriptUpdateEventHandler;
             _m.Logger.BuildLogUpdated -= BuildLogUpdateEventHandler;
             _m.Logger.VariableUpdated -= VariableUpdateEventHandler;
+
+            // Remember the selected tab for the next time the window is opened
+            LastTabIndex = _m.SelectedTabIndex;
 
             // Save Build-Full log column layout
             WriteLayoutToSetting();

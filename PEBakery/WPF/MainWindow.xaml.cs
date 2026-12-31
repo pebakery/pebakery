@@ -269,8 +269,12 @@ namespace PEBakery.WPF
             if (Engine.WorkingEngine == null)
                 Global.MainViewModel.TaskBarProgressState = TaskbarItemProgressState.None;
 
-            // If last build ended with issue, show build log instead of system log
-            int selectedTabIndex = Global.MainViewModel.BuildEndedWithIssue ? 1 : 0;
+            // Open the last used tab, unless there is a new issue the user should see.
+            int selectedTabIndex = LogWindow.LastTabIndex;
+            if (Global.MainViewModel.BuildEndedWithIssue)
+                selectedTabIndex = 1; // Build Log
+            else if (Global.MainViewModel.SystemLogHasIssue && Global.MainViewModel.EnableSystemIssueAlarmBadge)
+                selectedTabIndex = 0; // System Log
             Global.MainViewModel.BuildEndedWithIssue = false;
             
             // Clear the flag that denotes the system log has an error.
