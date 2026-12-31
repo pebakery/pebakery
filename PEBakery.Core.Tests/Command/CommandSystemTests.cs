@@ -26,6 +26,7 @@
 */
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PEBakery.Helper;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -298,6 +299,54 @@ namespace PEBakery.Core.Tests.Command
             {
                 if (Directory.Exists(destDir))
                     Directory.Delete(destDir, true);
+            }
+        }
+
+        /// <summary>
+        /// WorkDir must be added to PATH only if it is not empty.
+        /// </summary>
+        [TestMethod]
+        [TestCategory("Command")]
+        [TestCategory("CommandSystem")]
+        public void ShellExecuteWorkDirPath()
+        {
+            // With this variable, cmd.exe searches only PATH, and stops searching if PATH starts with an empty entry.
+            const string noCurDirKey = "NoDefaultCurrentDirectoryInExePath";
+
+            EngineState s = EngineTests.CreateEngineState();
+            string pbBatch = Path.Combine("%TestBench%", "CommandSystem", "TestBatch.cmd");
+            string tempDir = FileHelper.GetTempDir();
+            string workDir = Path.Combine(tempDir, "WorkDir");
+            string outerBatch = Path.Combine(tempDir, "Outer.cmd");
+            string? noCurDirBak = Environment.GetEnvironmentVariable(noCurDirKey);
+            string? pathBak = Environment.GetEnvironmentVariable("PATH");
+            try
+            {
+                Directory.CreateDirectory(workDir);
+                File.WriteAllText(outerBatch, "@CALL Inner.cmd %1\r\n");
+                File.WriteAllText(Path.Combine(workDir, "Inner.cmd"), "@EXIT /B %1\r\n");
+                Environment.SetEnvironmentVariable(noCurDirKey, "1");
+
+                void Template(string rawCode, string exitCode)
+                {
+                    EngineTests.Eval(s, rawCode, CodeType.ShellExecute, ErrorCheck.Success);
+                    Assert.AreEqual(exitCode, s.ReturnValue);
+                    Assert.AreEqual(pathBak, Environment.GetEnvironmentVariable("PATH"));
+                }
+
+                // Empty WorkDir, including a variable expanded to an empty string
+                s.Variables["EmptyDir"] = string.Empty;
+                Template($@"ShellExecute,Hide,{pbBatch},3,", "3");
+                Template($@"ShellExecute,Hide,{pbBatch},3,%EmptyDir%", "3");
+
+                // Inner.cmd can be found only if WorkDir was added to PATH
+                Template($@"ShellExecute,Hide,{outerBatch},5,{workDir}", "5");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(noCurDirKey, noCurDirBak);
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
             }
         }
         #endregion

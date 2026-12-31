@@ -529,9 +529,11 @@ namespace PEBakery.Core.Commands
                 }
 
                 string? pathVarBak = null;
-                if (info.WorkDir != null)
+                string workDir = info.WorkDir is null ? string.Empty : StringEscaper.Preprocess(s, info.WorkDir);
+                // WorkDir can be empty, Ex) ShellExecute,Open,A.cmd,Params,,%ExitOutVar%
+                // Do not add an empty entry to PATH, some programs (Ex: cmd.exe) may fail to search the rest of the PATH.
+                if (0 < workDir.Length)
                 {
-                    string workDir = StringEscaper.Preprocess(s, info.WorkDir);
                     proc.StartInfo.WorkingDirectory = workDir;
 
                     // Set PATH environment variable (only for this process)
